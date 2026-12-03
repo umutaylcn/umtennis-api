@@ -232,6 +232,12 @@ class PredictionService:
         if selected.empty:
             raise KeyError(match_id)
         fixture = selected.iloc[0]
+        payload = self.fixture_prediction_payload(fixture)
+        self._prediction_cache[match_id] = payload
+        return payload
+
+    def fixture_prediction_payload(self, fixture: pd.Series) -> dict[str, Any]:
+        """Build analysis from a supplied fixture without storing or publishing it."""
         prediction = self._prediction_for_fixture(fixture)
         surface = str(fixture.surface).title()
         h2h = self.state.head_to_head_snapshot(
@@ -261,7 +267,6 @@ class PredictionService:
                 fixture.p2_current_rank,
             ),
         }
-        self._prediction_cache[match_id] = payload
         return payload
 
     @staticmethod
