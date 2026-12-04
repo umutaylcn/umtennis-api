@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict, deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -160,7 +161,10 @@ class CurrentStateEngine:
                 ) * retention
         player.last_season = max(player.last_season, season)
 
-    def bootstrap(self, model_data: pd.DataFrame) -> "CurrentStateEngine":
+    def bootstrap(
+        self, model_data: pd.DataFrame, *,
+        on_match: Callable[[int, str, str, str], None] | None = None,
+    ) -> "CurrentStateEngine":
         for row in model_data.itertuples(index=False):
             p1_name, p2_name = str(row.p1_name), str(row.p2_name)
             p1, p2 = self._player(p1_name), self._player(p2_name)
@@ -203,6 +207,8 @@ class CurrentStateEngine:
             season = int(pd.Timestamp(row.tourney_date).year)
             p1.last_season = season
             p2.last_season = season
+            if on_match is not None:
+                on_match(season, surface, p1_name, p2_name)
 
         return self
 
