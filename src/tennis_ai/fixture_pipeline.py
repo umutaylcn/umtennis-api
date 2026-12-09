@@ -18,6 +18,7 @@ from .player_matching import (
     HistoricalPlayerMatcher,
     PlayerProfileCache,
     normalize_player_name,
+    season_player_by_id,
 )
 from .result_tracker import TrackedFixtureStore
 from .results_backfill import ROUND_MAP, clean_tournament_name, player_identity_key
@@ -116,6 +117,7 @@ def fill_missing_fixture_ranks(table: pd.DataFrame, project_root: str | Path) ->
         return table.copy()
     columns = [
         "date_timestamp", "tournament", "round", "status", "home_name", "away_name",
+        "home_id", "away_id",
         "home_rank", "away_rank", "home_points", "away_points",
     ]
     scheduled = pd.read_csv(csv_path, usecols=lambda column: column in columns)
@@ -125,8 +127,8 @@ def fill_missing_fixture_ranks(table: pd.DataFrame, project_root: str | Path) ->
         tuple[dict[str, tuple[object, object]], str | None] | None,
     ] = {}
     for row in scheduled.itertuples(index=False):
-        home_key = player_identity_key(row.home_name)
-        away_key = player_identity_key(row.away_name)
+        home_key = player_identity_key(season_player_by_id(getattr(row, "home_id", None)) or row.home_name)
+        away_key = player_identity_key(season_player_by_id(getattr(row, "away_id", None)) or row.away_name)
         if not home_key or not away_key or home_key == away_key:
             continue
         event_date = pd.to_datetime(row.date_timestamp, unit="s", utc=True, errors="coerce")
@@ -186,9 +188,10 @@ def load_scheduled_csv_fixtures(
     columns = [
         "match_id", "tour_type", "date_timestamp", "tournament", "round",
         "surface", "status", "home_name", "away_name", "home_rank",
+        "home_id", "away_id",
         "away_rank", "home_points", "away_points",
     ]
-    source = pd.read_csv(csv_path, usecols=columns, low_memory=False)
+    source = pd.read_csv(csv_path, usecols=lambda column: column in columns, low_memory=False)
     verified_path = Path(project_root) / "data" / "manual" / "verified_schedule.json"
     verified_by_id = {}
     if verified_path.exists():
@@ -243,6 +246,10 @@ def load_scheduled_csv_fixtures(
             continue
         p1_name, p1_score, p1_status = matcher.match_surname_initial(str(row.home_name))
         p2_name, p2_score, p2_status = matcher.match_surname_initial(str(row.away_name))
+        if known_home := season_player_by_id(getattr(row, "home_id", None)):
+            p1_name, p1_score, p1_status = known_home, 1.0, "verified_season_id"
+        if known_away := season_player_by_id(getattr(row, "away_id", None)):
+            p2_name, p2_score, p2_status = known_away, 1.0, "verified_season_id"
         verified_p1 = VERIFIED_CSV_NEW_PLAYERS.get((tournament, normalize_player_name(str(row.home_name))))
         verified_p2 = VERIFIED_CSV_NEW_PLAYERS.get((tournament, normalize_player_name(str(row.away_name))))
         if verified_p1 is not None:

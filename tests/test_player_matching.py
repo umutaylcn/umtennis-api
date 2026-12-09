@@ -6,10 +6,21 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from tennis_ai.player_matching import HistoricalPlayerMatcher
+from tennis_ai.live_data import is_pre_main_draw
+from tennis_ai.player_matching import HistoricalPlayerMatcher, season_player_by_id
+from tennis_ai.results_backfill import player_identity_key
 
 
 class HistoricalPlayerMatcherTests(unittest.TestCase):
+    def test_blanch_brothers_and_wildcard_challenge_remain_separate(self):
+        matcher = HistoricalPlayerMatcher(["Blanch Dar.", "Darwin Blanch", "Dali Blanch"])
+        self.assertEqual(matcher.match_surname_initial("Blanch Dar.")[0], "Darwin Blanch")
+        self.assertEqual(season_player_by_id(193768), "Darwin Blanch")
+        self.assertEqual(season_player_by_id(636641), "Dali Blanch")
+        self.assertNotEqual(player_identity_key("Darwin Blanch"), player_identity_key("Dali Blanch"))
+        self.assertTrue(is_pre_main_draw("US Open ATP - WIC", "2026-08-23"))
+        self.assertFalse(is_pre_main_draw("US Open", "2026-09-01"))
+
     def test_short_surname_suffix_cannot_match_unrelated_player(self):
         matcher = HistoricalPlayerMatcher(["Jack Mingjie Lin"])
         self.assertIsNone(matcher.match_surname_initial("Dahlin M.")[0])

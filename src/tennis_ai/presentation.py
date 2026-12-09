@@ -11,7 +11,8 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from .player_matching import HistoricalPlayerMatcher
+from .live_data import is_wildcard_challenge
+from .player_matching import HistoricalPlayerMatcher, season_player_by_id
 from .results_backfill import (
     ROUND_MAP,
     clean_tournament_name,
@@ -31,8 +32,8 @@ STAT_COLUMNS = {
 
 # The 2026 provider feed contains this shortened duplicate of Ben Shelton.
 # Keep it available for historical matching, but never rank it as a second player.
-LEADERBOARD_EXCLUDED_ALIASES = {"Shelton B."}
-PRESENTATION_CACHE_VERSION = 4
+LEADERBOARD_EXCLUDED_ALIASES = {"Shelton B.", "Blanch Dar."}
+PRESENTATION_CACHE_VERSION = 5
 
 
 class PlayerPresentationService:
@@ -327,6 +328,7 @@ class PlayerPresentationService:
                 & source["status_extra"].isin(["FINISHED", "RETIRED"])
                 & source["winner_code"].isin([1, 2])
                 & ~source["tournament"].str.contains("Qualification", case=False, na=False)
+                & ~source["tournament"].map(is_wildcard_challenge)
             ].copy()
             matcher = HistoricalPlayerMatcher(active_names)
             unique_names = set(source["home_name"].dropna().astype(str)) | set(
@@ -339,8 +341,8 @@ class PlayerPresentationService:
             for row in source.sort_values("played_at_utc").itertuples(index=False):
                 if pd.notna(row.match_id):
                     current_provider_ids.add(int(row.match_id))
-                home_name = name_map.get(str(row.home_name))
-                away_name = name_map.get(str(row.away_name))
+                home_name = season_player_by_id(getattr(row, "home_id", None)) or name_map.get(str(row.home_name))
+                away_name = season_player_by_id(getattr(row, "away_id", None)) or name_map.get(str(row.away_name))
                 winner_name = home_name if int(row.winner_code) == 1 else away_name
                 loser_name = away_name if int(row.winner_code) == 1 else home_name
                 if winner_name and loser_name:
@@ -353,16 +355,16 @@ class PlayerPresentationService:
                     ("home", "away", int(row.winner_code) == 1),
                     ("away", "home", int(row.winner_code) == 2),
                 ):
-                    short_name = str(getattr(row, f"{side}_name"))
-                    name = name_map.get(short_name)
-                    if not name:
+                    name = home_name if side == "home" else away_name
+                    opponent = away_name if side == "home" else home_name
+                    if not name or name not in active_names:
                         continue
                     record: dict[str, Any] = {
                         "played_at_utc": row.played_at_utc,
                         "sort_order": 0,
                         "surface": str(row.surface).title(),
                         "won": bool(won),
-                        "opponent": name_map.get(str(getattr(row, f"{opponent_side}_name"))),
+                        "opponent": opponent,
                     }
                     is_retirement = str(row.status_extra).upper() == "RETIRED"
                     for source_name, target_name in STAT_COLUMNS.items():

@@ -42,8 +42,14 @@ MAIN_DRAW_START_DATES: dict[tuple[str, int], date] = {
 EXCLUDED_TOURNAMENT_MARKERS = ("davis cup", "qualification", "qualifying")
 
 
+def is_wildcard_challenge(tournament_name: object) -> bool:
+    return str(tournament_name).strip().casefold().endswith(" - wic")
+
+
 def is_pre_main_draw(tournament_name: object, event_time: object) -> bool:
     """Reject a known qualifying-window match even when provider flags are missing."""
+    if is_wildcard_challenge(tournament_name):
+        return True
     try:
         event_day = date.fromisoformat(str(event_time)[:10])
     except ValueError:

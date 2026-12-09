@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from .live_data import is_pre_main_draw
-from .player_matching import HistoricalPlayerMatcher, normalize_player_name
+from .live_data import is_pre_main_draw, is_wildcard_challenge
+from .player_matching import HistoricalPlayerMatcher, normalize_player_name, season_player_by_id
 
 
 BACKFILL_START_UTC = pd.Timestamp("2026-06-08", tz="UTC")
@@ -52,6 +52,8 @@ def player_identity_key(name: object) -> str:
         return tokens[0]
     if tokens == ["blanch", "dar"]:
         return "blanch:d"
+    if tokens == ["dali", "blanch"]:
+        return "blanch:dali"
 
     if len(tokens[-1]) == 1:
         initials: list[str] = []
@@ -130,7 +132,9 @@ def tournament_best_of(tournament_name: str) -> int:
     return 5 if tournament_name in GRAND_SLAMS | NEXT_GEN_FINALS else 3
 
 
-def _match_name(short_name: str, matcher: HistoricalPlayerMatcher) -> tuple[str, str, float]:
+def _match_name(short_name: str, matcher: HistoricalPlayerMatcher, player_id: object = None) -> tuple[str, str, float]:
+    if verified := season_player_by_id(player_id):
+        return verified, "verified_season_id", 1.0
     matched, score, status = matcher.match_surname_initial(short_name)
     if matched is not None:
         return matched, status, score
@@ -180,8 +184,8 @@ def load_completed_backfill(
     records: list[dict[str, object]] = []
     for row in filtered.itertuples(index=False):
         tournament = clean_tournament_name(row.tournament)
-        home_name, home_status, home_score = _match_name(row.home_name, matcher)
-        away_name, away_status, away_score = _match_name(row.away_name, matcher)
+        home_name, home_status, home_score = _match_name(row.home_name, matcher, getattr(row, "home_id", None))
+        away_name, away_status, away_score = _match_name(row.away_name, matcher, getattr(row, "away_id", None))
         round_code = ROUND_MAP.get(row.round)
         verified = verified_by_id.get(int(row.match_id))
         if verified and (
@@ -276,8 +280,10 @@ def load_terminal_match_keys(
     matcher = HistoricalPlayerMatcher(historical_names)
     keys: set[tuple[str, frozenset[str]]] = set()
     for row in source.loc[mask].itertuples(index=False):
-        home_name, _, _ = _match_name(row.home_name, matcher)
-        away_name, _, _ = _match_name(row.away_name, matcher)
+        if is_wildcard_challenge(row.tournament):
+            continue
+        home_name, _, _ = _match_name(row.home_name, matcher, getattr(row, "home_id", None))
+        away_name, _, _ = _match_name(row.away_name, matcher, getattr(row, "away_id", None))
         keys.add(
             (
                 clean_tournament_name(row.tournament),

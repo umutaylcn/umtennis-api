@@ -17,6 +17,14 @@ def normalize_player_name(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", ascii_name.casefold()).strip()
 
 
+def season_player_by_id(player_id: object) -> str | None:
+    """Verified IDs in the season CSV namespace, not the live API namespace."""
+    try:
+        return {193768: "Darwin Blanch", 636641: "Dali Blanch"}.get(int(player_id))
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 class PlayerProfileCache:
     """Small persistent cache so free API quota is not spent repeatedly."""
 
@@ -52,6 +60,7 @@ class PlayerProfileCache:
 
 class HistoricalPlayerMatcher:
     _EXPLICIT_ALIASES = {
+        "blanch dar": "Darwin Blanch",
         "mensik j": "Jakub Mensik",
         "shelton b": "Ben Shelton",
         "coleman chak lam wong": "Coleman Wong",

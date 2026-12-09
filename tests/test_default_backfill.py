@@ -45,6 +45,18 @@ class DefaultBackfillTests(unittest.TestCase):
                 self.assertEqual(result.iloc[0].winner_sets, 0)
                 self.assertEqual(result.iloc[0].winner_games, 0)
 
+    def test_provider_ids_distinguish_blanch_and_wildcard_challenge_is_not_main_draw(self):
+        source = pd.concat([
+            self.source.assign(match_id=1, home_id=193768, home_name="Blanch Dar."),
+            self.source.assign(match_id=2, home_id=636641, home_name="Blanch D."),
+            self.source.assign(
+                match_id=3, home_id=636641, home_name="Blanch D.", tournament="US Open ATP - WIC",
+            ),
+        ])
+        with patch("tennis_ai.results_backfill.pd.read_csv", return_value=source):
+            result = load_completed_backfill("unused.csv", self.names).set_index("provider_match_id")
+        self.assertEqual(result["winner_name"].to_dict(), {1: "Darwin Blanch", 2: "Dali Blanch"})
+
     def test_default_without_official_winner_is_terminal_not_inferred(self):
         self.source.loc[0, "winner_code"] = 0
         with patch("tennis_ai.results_backfill.pd.read_csv", return_value=self.source):
