@@ -164,6 +164,28 @@ class PredictionHistoryTests(unittest.TestCase):
             self.assertEqual(store.drop_pre_main_draw(), 1)
             self.assertEqual(store._predictions, {})
 
+    def test_next_gen_is_excluded_from_capture_and_public_history(self):
+        names = ("Next Gen Finals - Reggio Calabria ATP (indoor)", "Next Gen ATP Finals", "ATP Next-Gen Finals")
+        start = pd.Timestamp("2026-12-09T18:30:00Z")
+        before = datetime(2026, 12, 9, 10, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as directory:
+            store = PredictionHistoryStore(Path(directory) / "history.json")
+            for name in names:
+                fixture = pd.DataFrame([{
+                    "match_id": 99, "tournament_name": name, "start_time_utc": start,
+                    "surface": "Hard", "round": "RR", "identities_resolved": True,
+                    "p1_display_name": "Federico Cina", "p2_display_name": "Darwin Blanch",
+                }])
+                self.assertEqual(store.capture(fixture, FakeState(), FakePredictor(), now_utc=before), 0)
+                self.assertEqual(store.capture(fixture.assign(tournament_name="Nitto ATP Finals"), FakeState(), FakePredictor(), now_utc=before), 1)
+                record = store._predictions["99"]
+                record.update(actual_winner="Federico Cina", actual_loser="Darwin Blanch", match_status="completed")
+                self.assertEqual(len(store.completed()), 1)
+                record["tournament_name"] = name
+                self.assertEqual(store.completed(), [])
+                self.assertIn("99", store._predictions)
+                store._predictions.clear()
+
     def test_stockholm_qualifying_sf_is_not_previous_even_with_main_draw_round(self):
         fixtures = pd.DataFrame([{"match_id": 216281, "start_time_utc": pd.Timestamp("2026-11-07T10:10:00Z"), "tournament_name": "Stockholm", "surface": "Hard", "round": "SF", "p1_display_name": "Mika Brunold", "p2_display_name": "Borna Gojo", "identities_resolved": True}])
         with tempfile.TemporaryDirectory() as directory:

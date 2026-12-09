@@ -11,7 +11,7 @@ from typing import Any
 
 import pandas as pd
 
-from .live_data import is_pre_main_draw
+from .live_data import is_excluded_prediction_event, is_pre_main_draw
 from .player_matching import normalize_player_name
 from .results_backfill import clean_tournament_name, player_identity_key
 
@@ -169,6 +169,8 @@ class PredictionHistoryStore:
         state_as_of = pd.to_datetime(state.state_as_of, utc=True, errors="coerce")
         for _, fixture in fixtures.iterrows():
             if not bool(fixture.get("identities_resolved", False)):
+                continue
+            if is_excluded_prediction_event(fixture.get("tournament_name")):
                 continue
             if is_pre_main_draw(fixture.get("tournament_name"), fixture.get("start_time_utc")):
                 continue
@@ -350,6 +352,7 @@ class PredictionHistoryStore:
         rows = [
             displayed for item in self._predictions.values()
             if item.get("actual_winner") and _is_pre_match_record(item)
+            if not is_excluded_prediction_event(item.get("tournament_name"))
             if not is_pre_main_draw(item.get("tournament_name"), item.get("start_time_utc"))
             if (displayed := _display_record(item)) is not None
         ]

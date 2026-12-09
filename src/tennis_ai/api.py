@@ -20,6 +20,7 @@ from .fixture_pipeline import (
     verified_fixture_round,
 )
 from .inference import EnsemblePredictor, confidence_label
+from .live_data import is_excluded_prediction_event
 from .mock_fixtures import build_mock_fixture_table
 from .presentation import PlayerPresentationService
 from .prediction_history import PredictionHistoryStore, _is_pre_match_record
@@ -121,6 +122,7 @@ class PredictionService:
             if not USE_MOCK_FIXTURES and not fixtures.empty:
                 fixtures = fixtures[
                     fixtures["identities_resolved"]
+                    & ~fixtures["tournament_name"].map(is_excluded_prediction_event)
                     & ~fixtures.apply(
                         lambda row: self.state.is_completed_fixture(
                             row.tournament_name,
@@ -228,6 +230,8 @@ class PredictionService:
             return self._prediction_cache[match_id]
 
         fixtures = self.fixtures()
+        if fixtures.empty:
+            raise KeyError(match_id)
         selected = fixtures[fixtures["match_id"].astype(int).eq(match_id)]
         if selected.empty:
             raise KeyError(match_id)

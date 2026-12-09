@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from datetime import date
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +41,13 @@ MAIN_DRAW_START_DATES: dict[tuple[str, int], date] = {
 # Team competitions are not part of the ATP tour-level dataset used to train
 # UMTennis. The provider still returns them for ``tour=atp``.
 EXCLUDED_TOURNAMENT_MARKERS = ("davis cup", "qualification", "qualifying")
+
+_NEXT_GEN_FINALS = re.compile(r"\bnext[\s-]*gen(?:eration)?(?:[\s-]+atp)?[\s-]+finals?\b", re.IGNORECASE)
+
+
+def is_excluded_prediction_event(tournament_name: object) -> bool:
+    """Keep Next Gen's short-set format out of public predictions and accuracy."""
+    return bool(_NEXT_GEN_FINALS.search(str(tournament_name)))
 
 
 def is_wildcard_challenge(tournament_name: object) -> bool:
