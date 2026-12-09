@@ -15,6 +15,7 @@ from .live_data import LiveTennisClient, TennisAPIError, is_pre_main_draw
 from .player_matching import normalize_player_name
 from .results_backfill import (
     clean_tournament_name,
+    tournament_best_of,
     tournament_draw_size,
     tournament_level,
 )
@@ -177,7 +178,7 @@ def _completed_row(record: dict[str, Any], detail: dict[str, Any]) -> dict[str, 
         "draw_size": tournament_draw_size(tournament),
         "surface": surface,
         "round": round_code,
-        "best_of": 5 if level == "G" else 3,
+        "best_of": tournament_best_of(tournament),
         "winner_name": record[f"{winner_prefix}_name"],
         "loser_name": record[f"{loser_prefix}_name"],
         "winner_sets": winner_sets,

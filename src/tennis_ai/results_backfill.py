@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -24,6 +25,7 @@ ROUND_MAP = {
 
 MASTERS_TOURNAMENTS = {"Montreal", "Cincinnati"}
 GRAND_SLAMS = {"Wimbledon"}
+NEXT_GEN_FINALS = {"Next Gen Finals", "Next Gen Finals - Reggio Calabria"}
 
 DRAW_SIZE_MAP = {
     "Wimbledon": 128,
@@ -48,6 +50,8 @@ def player_identity_key(name: object) -> str:
         return 'vallejo:d'
     if len(tokens) == 1:
         return tokens[0]
+    if tokens == ["blanch", "dar"]:
+        return "blanch:d"
 
     if len(tokens[-1]) == 1:
         initials: list[str] = []
@@ -107,6 +111,8 @@ def clean_tournament_name(provider_name: str) -> str:
 
 
 def tournament_level(tournament_name: str) -> str:
+    if tournament_name in NEXT_GEN_FINALS:
+        return "F"
     if tournament_name in GRAND_SLAMS:
         return "G"
     if tournament_name in MASTERS_TOURNAMENTS:
@@ -115,7 +121,13 @@ def tournament_level(tournament_name: str) -> str:
 
 
 def tournament_draw_size(tournament_name: str) -> int:
+    if tournament_name in NEXT_GEN_FINALS:
+        return 8
     return DRAW_SIZE_MAP.get(tournament_name, 32)
+
+
+def tournament_best_of(tournament_name: str) -> int:
+    return 5 if tournament_name in GRAND_SLAMS | NEXT_GEN_FINALS else 3
 
 
 def _match_name(short_name: str, matcher: HistoricalPlayerMatcher) -> tuple[str, str, float]:
@@ -130,6 +142,14 @@ def load_completed_backfill(
     csv_path: str | Path,
     historical_names: pd.Series,
 ) -> pd.DataFrame:
+    schedule_path = Path(__file__).resolve().parents[2] / "data" / "manual" / "verified_schedule.json"
+    verified_by_id = {}
+    if schedule_path.exists():
+        verified_by_id = {
+            entry["csv_match_id"]: entry
+            for entry in json.loads(schedule_path.read_text(encoding="utf-8")).get("fixtures", [])
+            if "csv_match_id" in entry
+        }
     source = pd.read_csv(csv_path, low_memory=False)
     source["played_at_utc"] = pd.to_datetime(
         source["date_timestamp"], unit="s", utc=True, errors="coerce"
@@ -162,6 +182,18 @@ def load_completed_backfill(
         tournament = clean_tournament_name(row.tournament)
         home_name, home_status, home_score = _match_name(row.home_name, matcher)
         away_name, away_status, away_score = _match_name(row.away_name, matcher)
+        round_code = ROUND_MAP.get(row.round)
+        verified = verified_by_id.get(int(row.match_id))
+        if verified and (
+            clean_tournament_name(verified["tournament"]) == tournament
+            and pd.Timestamp(verified["start_time_utc"]).date() == row.played_at_utc.date()
+            and [player_identity_key(row.home_name), player_identity_key(row.away_name)]
+            == [player_identity_key(name) for name in verified["players"]]
+        ):
+            home_name, away_name = verified["players"]
+            home_status = away_status = "verified_schedule"
+            home_score = away_score = 1.0
+            round_code = verified["round"]
 
         if int(row.winner_code) == 1:
             winner_name, loser_name = home_name, away_name
@@ -185,8 +217,8 @@ def load_completed_backfill(
                 "tourney_level": tournament_level(tournament),
                 "draw_size": tournament_draw_size(tournament),
                 "surface": str(row.surface).title(),
-                "round": ROUND_MAP.get(row.round),
-                "best_of": 5 if tournament in GRAND_SLAMS else 3,
+                "round": round_code,
+                "best_of": tournament_best_of(tournament),
                 "winner_name": winner_name,
                 "loser_name": loser_name,
                 "winner_sets": winner_sets,

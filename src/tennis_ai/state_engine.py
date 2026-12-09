@@ -13,6 +13,7 @@ import pandas as pd
 
 from .results_backfill import (
     clean_tournament_name,
+    tournament_best_of,
     tournament_draw_size,
     tournament_level,
 )
@@ -383,7 +384,7 @@ class CurrentStateEngine:
             "p1_name": p1_name,
             "p2_name": p2_name,
             "draw_size": draw_size,
-            "best_of": 5 if level == "G" else 3,
+            "best_of": tournament_best_of(tournament),
             "round_order": ROUND_ORDER.get(round_code),
             "p1_seed": draw_size + 1,
             "p2_seed": draw_size + 1,

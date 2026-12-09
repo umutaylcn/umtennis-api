@@ -823,9 +823,46 @@
       "precision": "not_before",
       "round": "F",
       "source": "https://www.nittoatpfinals.com/en/scores-centre/schedule"
+    },
+    {
+      "tournament": "Next Gen Finals - Reggio Calabria",
+      "players": ["Moise Kouame", "Pierluigi Basile"],
+      "csv_match_id": 44097279,
+      "start_time_utc": "2026-12-09T13:00:00Z",
+      "precision": "time",
+      "round": "RR",
+      "source": "https://www.nextgenatpfinals.com/en/scores-centre/schedule"
+    },
+    {
+      "tournament": "Next Gen Finals - Reggio Calabria",
+      "players": ["Rei Sakamoto", "Jan Kumstat"],
+      "csv_match_id": 84783507,
+      "start_time_utc": "2026-12-09T13:00:00Z",
+      "precision": "date_only",
+      "round": "RR",
+      "source": "https://www.nextgenatpfinals.com/en/scores-centre/schedule"
+    },
+    {
+      "tournament": "Next Gen Finals - Reggio Calabria",
+      "players": ["Federico Cina", "Darwin Blanch"],
+      "csv_match_id": 35345049,
+      "start_time_utc": "2026-12-09T18:30:00Z",
+      "precision": "not_before",
+      "round": "RR",
+      "source": "https://www.nextgenatpfinals.com/en/scores-centre/schedule"
+    },
+    {
+      "tournament": "Next Gen Finals - Reggio Calabria",
+      "players": ["Martin Landaluce", "Joel Schwaerzler"],
+      "csv_match_id": 22821983,
+      "start_time_utc": "2026-12-09T18:30:00Z",
+      "precision": "date_only",
+      "round": "RR",
+      "source": "https://www.nextgenatpfinals.com/en/scores-centre/schedule"
     }
   ],
   "verified_schedule_only": [
-    "Finals - Turin"
+    "Finals - Turin",
+    "Next Gen Finals - Reggio Calabria"
   ]
 }

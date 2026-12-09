@@ -189,6 +189,14 @@ def load_scheduled_csv_fixtures(
         "away_rank", "home_points", "away_points",
     ]
     source = pd.read_csv(csv_path, usecols=columns, low_memory=False)
+    verified_path = Path(project_root) / "data" / "manual" / "verified_schedule.json"
+    verified_by_id = {}
+    if verified_path.exists():
+        verified_by_id = {
+            entry["csv_match_id"]: entry
+            for entry in json.loads(verified_path.read_text(encoding="utf-8")).get("fixtures", [])
+            if "csv_match_id" in entry
+        }
     reference = pd.Timestamp(now_utc or datetime.now(timezone.utc))
     if reference.tzinfo is None:
         reference = reference.tz_localize("UTC")
@@ -223,6 +231,14 @@ def load_scheduled_csv_fixtures(
         if is_pre_main_draw(tournament, start):
             continue
         round_code = ROUND_MAP.get(str(row.round))
+        verified = verified_by_id.get(int(row.match_id))
+        if verified and (
+            clean_tournament_name(verified["tournament"]) != tournament
+            or pd.Timestamp(verified["start_time_utc"]).date() != start.date()
+        ):
+            verified = None
+        if verified:
+            round_code = verified["round"]
         if round_code is None:
             continue
         p1_name, p1_score, p1_status = matcher.match_surname_initial(str(row.home_name))
@@ -233,6 +249,11 @@ def load_scheduled_csv_fixtures(
             p1_name, p1_score, p1_status = verified_p1, 1.0, "verified_new"
         if verified_p2 is not None:
             p2_name, p2_score, p2_status = verified_p2, 1.0, "verified_new"
+        if verified:
+            # Schedule entries keyed by the CSV ID list names in CSV home/away order.
+            p1_name, p2_name = verified["players"]
+            p1_score = p2_score = 1.0
+            p1_status = p2_status = "verified_schedule"
         if p1_status == "ambiguous_short":
             candidates = active_names.get(player_identity_key(row.home_name), set()) - {str(row.home_name)}
             if len(candidates) == 1:
