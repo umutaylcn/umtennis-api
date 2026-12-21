@@ -8,8 +8,43 @@ import pandas as pd
 
 from export_frontend_snapshot import PROJECT_ROOT, write_json
 from tennis_ai.presentation import PlayerPresentationService
-from tennis_ai.results_backfill import player_identity_key
+from tennis_ai.player_matching import normalize_player_name
 from tennis_ai.state_engine import CurrentStateEngine, SUPPORTED_SURFACES
+
+
+# A surname and initial can identify a player within a single fixture, but
+# cannot identify them across decades. Only fold known provider spellings.
+ARCHIVE_ALIASES = {
+    "auger aliassime f": "Felix Auger Aliassime",
+    "baez s": "Sebastian Baez",
+    "blanch dar": "Darwin Blanch",
+    "carreno busta p": "Pablo Carreno Busta",
+    "chak lam coleman wong": "Coleman Wong",
+    "coleman chak lam wong": "Coleman Wong",
+    "daniel adolfo vallejo": "Adolfo Daniel Vallejo",
+    "herbert p": "Pierre Hugues Herbert",
+    "kopriva v": "Vit Kopriva",
+    "molcan a": "Alex Molcan",
+    "nava e": "Emilio Nava",
+    "ruud c": "Casper Ruud",
+    "shelton b": "Ben Shelton",
+    "struff j l": "Jan Lennard Struff",
+    "vallejo d": "Adolfo Daniel Vallejo",
+    "van assche l": "Luca Van Assche",
+    "yunchaokete bu": "Bu Yunchaokete",
+}
+
+
+def archive_rows(rows):
+    """Prefer a player's own full-name state over a fragment under an alias."""
+    preferred = {}
+    for row in rows:
+        name = normalize_player_name(row[0])
+        canonical = ARCHIVE_ALIASES.get(name)
+        key = normalize_player_name(canonical) if canonical else name
+        if key not in preferred or not canonical:
+            preferred[key] = [canonical, *row[1:]] if canonical else row
+    return list(preferred.values())
 
 
 def export_archive(root: Path) -> dict:
@@ -49,22 +84,13 @@ def export_archive(root: Path) -> dict:
                 record(int(year), str(match.surface), str(match.winner_name), str(match.loser_name))
         season_snapshot(int(year))
 
-    # Keep one identity when source data includes an abbreviated alias.
-    def unique(rows):
-        preferred = {}
-        for item in rows:
-            key = player_identity_key(item[0])
-            if key not in preferred or len(item[0]) > len(preferred[key][0]):
-                preferred[key] = item
-        return list(preferred.values())
-
     latest = PlayerPresentationService(root, current).elo_leaderboard()
     return {
         "stateAsOf": current.state_as_of.isoformat(),
         "divisor": current.elo_config.divisor,
-        "current": unique(row(name, current.players[name]) for name in latest),
-        "seasons": {year: unique(rows) for year, rows in seasons.items()},
-        "peaks": {dimension: unique([name, round(rating, 2), year, round(overall, 2)]
+        "current": archive_rows(row(name, current.players[name]) for name in latest),
+        "seasons": {year: archive_rows(rows) for year, rows in seasons.items()},
+        "peaks": {dimension: archive_rows([name, round(rating, 2), year, round(overall, 2)]
                                     for name, (rating, year, overall) in values.items())
                   for dimension, values in peaks.items()},
     }
