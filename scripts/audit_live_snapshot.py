@@ -14,6 +14,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from tennis_ai.season_files import current_csv, season_history
 from tennis_ai.fixture_pipeline import exclude_csv_qualifying_fixtures
 from tennis_ai.live_data import EXCLUDED_TOURNAMENT_MARKERS, is_pre_main_draw
 from tennis_ai.player_matching import normalize_player_name
@@ -128,7 +129,7 @@ def previous_qualifying_leaks(source: pd.DataFrame, previous: list[dict]) -> lis
 
 
 def main() -> int:
-    source = pd.read_csv(ROOT / "data" / "external" / "2026-atp-season.csv", low_memory=False)
+    source = pd.read_csv(current_csv(ROOT), low_memory=False)
     snapshot = json.loads((ROOT / "data" / "cache" / "upcoming_fixtures.json").read_text(encoding="utf-8"))
     fixtures = pd.DataFrame(snapshot.get("fixtures", []))
     if fixtures.empty:
@@ -139,7 +140,7 @@ def main() -> int:
     previous_path = ROOT.parent / "web" / "public" / "data" / "previous.json"
     if previous_path.exists():
         previous = json.loads(previous_path.read_text(encoding="utf-8")).get("matches", [])
-        previous_leaks = previous_qualifying_leaks(source, previous)
+        previous_leaks = previous_qualifying_leaks(season_history(ROOT, low_memory=False), previous)
         if previous_leaks:
             print(f"AUDIT FAIL: qualifying matches entered Previous: {previous_leaks}")
             leaked += len(previous_leaks)

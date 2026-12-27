@@ -10,6 +10,8 @@ from typing import Iterable
 
 import pandas as pd
 
+from .season_files import current_csv
+
 from .live_data import (
     EXCLUDED_TOURNAMENT_MARKERS, MAIN_DRAW_START_DATES, LiveTennisClient,
     TennisAPIError, UpcomingMatch, is_pre_main_draw,
@@ -112,7 +114,7 @@ def fill_missing_fixture_ranks(table: pd.DataFrame, project_root: str | Path) ->
     """Enrich an exact scheduled ATP match with CSV ranks and a missing round."""
     if table.empty:
         return table.copy()
-    csv_path = Path(project_root) / "data" / "external" / "2026-atp-season.csv"
+    csv_path = current_csv(Path(project_root))
     if not csv_path.exists():
         return table.copy()
     columns = [
@@ -182,7 +184,7 @@ def load_scheduled_csv_fixtures(
     CSV match IDs are kept so the later CSV result can finalize the captured
     prediction. Unresolvable abbreviated names are never guessed.
     """
-    csv_path = Path(project_root) / "data" / "external" / "2026-atp-season.csv"
+    csv_path = current_csv(Path(project_root))
     if not csv_path.exists():
         return pd.DataFrame()
     columns = [
@@ -310,7 +312,7 @@ def exclude_csv_qualifying_fixtures(table: pd.DataFrame, project_root: str | Pat
     """
     if table.empty:
         return table.copy()
-    csv_path = Path(project_root) / "data" / "external" / "2026-atp-season.csv"
+    csv_path = current_csv(Path(project_root))
     if not csv_path.exists():
         return table.copy()
     columns = ["date_timestamp", "tournament", "round", "home_name", "away_name"]

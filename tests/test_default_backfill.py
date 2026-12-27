@@ -33,6 +33,19 @@ class DefaultBackfillTests(unittest.TestCase):
         }])
         self.names = pd.Series(["Novak Djokovic", "Daniil Medvedev"])
 
+    def test_event_season_and_roland_garros_cutoff(self):
+        for year, date, event in [(2027, "2026-12-31", "Brisbane"),
+                                  (2027, "2027-06-06", "French Open"),
+                                  (2026, "2026-06-08", "French Open")]:
+            source = self.source.assign(season_year=year, tournament=event,
+                                        date_timestamp=int(pd.Timestamp(date, tz="UTC").timestamp()))
+            with patch("tennis_ai.results_backfill.pd.read_csv", return_value=source):
+                result = load_completed_backfill("unused.csv", self.names)
+            if year == 2026:
+                self.assertTrue(result.empty)
+            else:
+                self.assertEqual(result.iloc[0].tourney_id, f"{year}-{event}")
+
     def test_default_with_official_winner_is_a_result_without_score_stats(self):
         for status in ("AWARDED", "DEFAULTED"):
             with self.subTest(status=status):

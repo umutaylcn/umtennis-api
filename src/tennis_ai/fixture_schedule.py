@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from .season_files import current_csv
+
 from .results_backfill import clean_tournament_name, player_identity_key
 
 
@@ -48,7 +50,7 @@ def reconcile_fixture_schedule(table: pd.DataFrame, project_root: str | Path) ->
     )
     corrected["schedule_precision"] = "date_only"
 
-    csv_path = root / "data" / "external" / "2026-atp-season.csv"
+    csv_path = current_csv(root)
     scheduled = pd.DataFrame()
     if csv_path.exists():
         scheduled = pd.read_csv(

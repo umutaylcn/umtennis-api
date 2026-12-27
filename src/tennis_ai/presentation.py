@@ -11,6 +11,8 @@ import joblib
 import numpy as np
 import pandas as pd
 
+from .season_files import current_csv, season_history
+
 from .live_data import is_wildcard_challenge
 from .player_matching import HistoricalPlayerMatcher, season_player_by_id
 from .results_backfill import (
@@ -291,7 +293,7 @@ class PlayerPresentationService:
             active_names |= set(backfill["winner_name"].dropna().astype(str))
             active_names |= set(backfill["loser_name"].dropna().astype(str))
 
-        csv_path = self.root / "data" / "external" / "2026-atp-season.csv"
+        csv_path = current_csv(self.root)
         current_match_keys: set[tuple[str, str, frozenset[str], str]] = set()
         current_provider_ids: set[int] = set()
         current_time_pairs: set[tuple[pd.Timestamp, frozenset[str]]] = set()
@@ -318,7 +320,7 @@ class PlayerPresentationService:
         self._load_archive_history(active_names)
 
         if csv_path.exists():
-            source = pd.read_csv(csv_path, low_memory=False)
+            source = season_history(self.root, low_memory=False)
             source["played_at_utc"] = pd.to_datetime(
                 source["date_timestamp"], unit="s", utc=True, errors="coerce"
             )

@@ -24,11 +24,13 @@ ROUND_MAP = {
 }
 
 MASTERS_TOURNAMENTS = {"Montreal", "Cincinnati"}
-GRAND_SLAMS = {"Wimbledon"}
+GRAND_SLAMS = {"Wimbledon", "Australian Open", "French Open"}
 NEXT_GEN_FINALS = {"Next Gen Finals", "Next Gen Finals - Reggio Calabria"}
 
 DRAW_SIZE_MAP = {
     "Wimbledon": 128,
+    "Australian Open": 128,
+    "French Open": 128,
     "Montreal": 96,
     "Cincinnati": 96,
     "Washington": 48,
@@ -168,7 +170,9 @@ def load_completed_backfill(
         & source["surface"].str.casefold().isin(["hard", "clay", "grass"])
         & ~source["tournament"].str.contains("Qualification", case=False, na=False)
         & source["played_at_utc"].ge(BACKFILL_START_UTC)
-        & ~source["tournament"].str.contains("French Open", case=False, na=False)
+        # Roland Garros 2026 is already part of the historical model input.
+        & ~(source["played_at_utc"].dt.year.eq(2026)
+            & source["tournament"].str.contains("French Open", case=False, na=False))
     )
     filtered = source.loc[mask].copy()
     filtered = filtered.loc[
@@ -176,7 +180,7 @@ def load_completed_backfill(
             [is_pre_main_draw(name, played_at) for name, played_at in zip(
                 filtered["tournament"], filtered["played_at_utc"]
             )],
-            index=filtered.index,
+            index=filtered.index, dtype=bool,
         )
     ].copy()
     matcher = HistoricalPlayerMatcher(historical_names)
@@ -216,7 +220,7 @@ def load_completed_backfill(
             {
                 "provider_match_id": int(row.match_id),
                 "played_at_utc": row.played_at_utc,
-                "tourney_id": f"2026-{tournament}",
+                "tourney_id": f"{int(getattr(row, 'season_year', row.played_at_utc.year))}-{tournament}",
                 "tourney_name": tournament,
                 "tourney_level": tournament_level(tournament),
                 "draw_size": tournament_draw_size(tournament),
