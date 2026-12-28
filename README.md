@@ -4,17 +4,21 @@
 
 [Live demo](https://prediction.umtennis.workers.dev) · [Web](https://github.com/umutaylcn/UMTennis) · [Mobile](https://github.com/umutaylcn/UMTennis-mobile) · [ML pipeline & API](https://github.com/umutaylcn/umtennis-api)
 
-This repository contains the research notebooks, fitted models, player state and private FastAPI service behind UMTennis. The public web and mobile apps read precomputed snapshots from Cloudflare. Opening a match does not trigger a new model run or a request to the fixture provider.
+On the 2023–2025 test set, UMTennis predicted **174 more winners** than always picking the higher-ranked ATP player. It also reduced log loss from **0.631 to 0.608** compared with general Elo. The two comparisons use different samples, detailed below.
 
 ## Model selection
 
-The target is a probability, so **log loss** was the primary selection metric. A confident wrong pick costs more than a near coin flip. Five expanding-window folds kept validation matches later in time than their training data.
+The [data audit](notebooks/01_data_audit.ipynb) covered 148,669 match records from 1981 through part of 2026. Of those, 120,917 completed matches met the modeling criteria. The pipeline builds **119 pre-match features**, including surface-specific Elo, rolling form and head-to-head records.
+
+The [modeling notebook](notebooks/03_modeling.ipynb) compared logistic regression, a decision tree, random forest, XGBoost and a neural network using **five expanding-window folds**. Training began in 1990. Validation moved forward in four-year blocks from 2003–2006 to 2019–2022. The primary selection metric was **log loss** because it penalizes confident errors more heavily than uncertain ones.
 
 The selected ensemble averages the two models' probabilities:
 
 ```text
 P(Player 1 wins) = 0.60 × P(XGBoost) + 0.40 × P(Logistic Regression)
 ```
+
+## Historical evaluation
 
 | Evaluation | Accuracy | ROC-AUC | Log loss ↓ | Brier score ↓ |
 | --- | ---: | ---: | ---: | ---: |
@@ -25,6 +29,41 @@ P(Player 1 wins) = 0.60 × P(XGBoost) + 0.40 × P(Logistic Regression)
 On 7,892 held-out matches, the ensemble improved accuracy by **1.88 percentage points** over general Elo and reduced log loss from 0.631 to 0.608. These are historical evaluations, not the continuously changing Results page. The [fitted model configuration](models/ensemble_config.json) records a later training window than the held-out experiment.
 
 [Evaluation report](reports/evaluation_report.json) · [Elo experiments](reports/elo_tuning_cv_summary.csv) · [Dual Elo comparison](reports/dual_elo_cv_summary.csv)
+
+## ATP ranking baseline
+
+The baseline picks the player with the lower numerical ATP rank **at match time**. Twenty test matches lacked a rank for one player. Removing those matches from both methods leaves **7,872 paired predictions**. The ranking rule gives a winner, not a probability, so this comparison uses accuracy.
+
+| Season | Matches | ATP rank: correct | UMTennis: correct | Extra correct picks |
+| --- | ---: | ---: | ---: | ---: |
+| 2023 | 2,661 | 1,689 (63.47%) | 1,753 (65.88%) | +64 |
+| 2024 | 2,652 | 1,688 (63.65%) | 1,763 (66.48%) | +75 |
+| 2025 | 2,559 | 1,657 (64.75%) | 1,692 (66.12%) | +35 |
+| **Total** | **7,872** | **5,034 (63.95%)** | **5,208 (66.16%)** | **+174** |
+
+The net gain was **2.21 percentage points**. The methods disagreed on 1,404 matches: UMTennis was right on 789 and the ranking rule was right on 615.
+
+<details>
+<summary>Calculate the paired comparison in the modeling notebook</summary>
+
+Run this after the held-out evaluation using its original `test_data` and `test_probability`, not the later production fit. A target of 1 means Player 1 won.
+
+```python
+rank1, rank2 = test_data["p1_rank"], test_data["p2_rank"]
+eligible = rank1.gt(0) & rank2.gt(0) & rank1.ne(rank2)
+p1_won = test_data["target"].eq(1)
+paired = pd.DataFrame({
+    "year": test_data["source_year"],
+    "atp": rank1.lt(rank2).eq(p1_won),
+    "model": p1_won.eq(np.asarray(test_probability) >= 0.5),
+}).loc[eligible]
+
+print(paired.groupby("year")[["atp", "model"]].agg(["size", "sum", "mean"]))
+print(paired[["atp", "model"]].mean())
+print(pd.crosstab(paired.atp, paired.model))
+```
+
+</details>
 
 ## From a result row to a prediction
 
@@ -61,6 +100,8 @@ python -m uvicorn tennis_ai.api:app --app-dir src --reload
 Check [local service health](http://127.0.0.1:8000/api/health). For a local demo with no scheduled matches, set `$env:USE_MOCK_FIXTURES = "1"` before starting the server. Keep demo fixtures out of production.
 
 ## API access
+
+The public web and mobile apps read precomputed snapshots from Cloudflare. Opening a match does not trigger a new model run or a request to the fixture provider.
 
 | GET route | Access | Response |
 | --- | --- | --- |
