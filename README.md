@@ -1,113 +1,75 @@
-# UMTennis Machine Learning API
+# UMTennis · Machine learning & API
 
-Production FastAPI service and research pipeline for [UMTennis](https://prediction.umtennis.workers.dev), an ATP pre-match probability platform.
+**Estimate the probability of winning an ATP singles match using only information available before play.**
 
-[Live App](https://prediction.umtennis.workers.dev) · [Frontend Repository](https://github.com/umutaylcn/UMTennis) · [Health Check](https://umtennis-api.onrender.com/api/health)
+[Live demo](https://prediction.umtennis.workers.dev) · [Web](https://github.com/umutaylcn/UMTennis) · [Mobile](https://github.com/umutaylcn/UMTennis-mobile) · [ML pipeline & API](https://github.com/umutaylcn/umtennis-api)
 
-## Overview
+This repository contains the research notebooks, fitted models, player state and private FastAPI service behind UMTennis. The public web and mobile apps read precomputed snapshots from Cloudflare. Opening a match does not trigger a new model run or a request to the fixture provider.
 
-This repository contains the complete ML side of the project:
+## Model selection
 
-- chronological data audit and match-status cleaning
-- leakage-free Player 1 / Player 2 transformation
-- stateful general Elo and surface Elo ratings
-- rolling form, opponent-adjusted Elo movement, H2H, and tournament features
-- expanding-window cross-validation
-- Logistic Regression, Decision Tree, Random Forest, XGBoost, and neural-network experiments
-- calibrated XGBoost–Logistic Regression probability ensemble
-- live-fixture matching, state reconstruction, caching, and FastAPI inference
+The target is a probability, so **log loss** was the primary selection metric. A confident wrong pick costs more than a near coin flip. Five expanding-window folds kept validation matches later in time than their training data.
 
-## Evaluation
+The selected ensemble averages the two models' probabilities:
 
-The primary evaluation period was kept untouched until model selection was complete.
+```text
+P(Player 1 wins) = 0.60 × P(XGBoost) + 0.40 × P(Logistic Regression)
+```
 
-| Evaluation period | Accuracy | ROC-AUC | Log loss | Brier score |
+| Evaluation | Accuracy | ROC-AUC | Log loss ↓ | Brier score ↓ |
 | --- | ---: | ---: | ---: | ---: |
-| 2023-2025 final test | 66.2% | 0.726 | 0.608 | 0.211 |
-| 2026 partial backtest | 66.0% | 0.733 | 0.602 | 0.208 |
+| General Elo · 2023–2025 | 64.32% | 0.705 | 0.631 | 0.220 |
+| Ensemble · 2023–2025 | 66.19% | 0.726 | 0.608 | 0.211 |
+| Ensemble · partial 2026 backtest | 65.96% | 0.733 | 0.602 | 0.208 |
 
-Production ensemble: **0.60 XGBoost + 0.40 Logistic Regression** across **119 pre-match features**.
+On 7,892 held-out matches, the ensemble improved accuracy by **1.88 percentage points** over general Elo and reduced log loss from 0.631 to 0.608. These are historical evaluations, not the continuously changing Results page. The [fitted model configuration](models/ensemble_config.json) records a later training window than the held-out experiment.
 
-## Leakage prevention
+[Evaluation report](reports/evaluation_report.json) · [Elo experiments](reports/elo_tuning_cv_summary.csv) · [Dual Elo comparison](reports/dual_elo_cv_summary.csv)
 
-Tennis data is naturally stored as winner/loser rows. Using that orientation directly would reveal the target. The pipeline therefore:
+## From a result row to a prediction
 
-1. sorts every match chronologically;
-2. snapshots all stateful features before applying the current result;
-3. randomly maps winners and losers into Player 1 and Player 2 with an approximately balanced target;
-4. performs only time-ordered validation;
-5. reserves 2023-2025 as the final untouched test period.
+Historical records put the winner first. A model trained on that order could predict perfectly without learning tennis. The pipeline randomly assigns players to either side and uses a binary target indicating whether Player 1 won.
 
-No rolling feature, Elo value, H2H statistic, or tournament statistic uses information from the match being predicted or a later match.
+1. **Reconstruct state.** Process results in chronological order. Read both players' ratings, form and head-to-head records before applying the current outcome.
+2. **Build 119 features.** Combine overall and surface Elo with ATP rank, ranking points, recent form, opponent history, player attributes and tournament context.
+3. **Score a fixture.** Resolve player identities, assemble the same inputs for the fitted pipelines and combine their win probabilities.
+4. **Evaluate the saved pick.** Match the pre-match record to the eventual winner. A historical result without a recorded prediction can update player history without becoming a scored pick.
 
-## Feature groups
-
-- general Elo and surface-specific Elo
-- ATP rank and ranking points
-- last 5 / last 10 form
-- Elo gained and lost over rolling windows
-- surface experience and surface form
-- all-time and surface H2H
-- tournament-level set and game performance
-- age, height, handedness, draw, round, surface, and tournament level
-- missing-value indicators for historically unavailable fields
+[State engine](src/tennis_ai/state_engine.py) · [Player matching](src/tennis_ai/player_matching.py) · [Inference](src/tennis_ai/inference.py) · [Prediction history](src/tennis_ai/prediction_history.py)
 
 ## Research notebooks
 
-1. `01_data_audit.ipynb` - schema, date coverage, match-status handling, missingness
-2. `02_feature_engineering.ipynb` - leakage-free state reconstruction and feature generation
-3. `03_modeling.ipynb` - temporal CV, model comparison, calibration, final test
-4. `04_inference_pipeline.ipynb` - end-to-end match prediction example
-
-## API
-
-Main endpoints:
-
-| Endpoint | Purpose |
+| Notebook | Question |
 | --- | --- |
-| `GET /api/health` | service and cache readiness |
-| `GET /api/matches` | cached upcoming ATP fixtures |
-| `GET /api/matches/{match_id}` | model-ready match details |
-| `GET /api/matches/{match_id}/prediction` | ensemble probabilities and pre-match statistics |
+| [01 · Data audit](notebooks/01_data_audit.ipynb) | Which seasons, surfaces and match statuses have usable data? |
+| [02 · Feature engineering](notebooks/02_feature_engineering.ipynb) | What was known about each player before the match? |
+| [03 · Modeling](notebooks/03_modeling.ipynb) | How do the baselines, individual models and ensemble compare over time? |
+| [04 · Inference](notebooks/04_inference_pipeline.ipynb) | How does a fixture become a pair of win probabilities? |
 
-The public site uses Cloudflare-hosted snapshots, not this API. Data endpoints
-are private by default: without `UMTENNIS_API_TOKEN` they return 404. If a
-trusted client needs direct API access, configure a long random token as a
-secret environment variable and send `Authorization: Bearer <token>`. Never
-put that token in frontend code. `/api/health` remains public for Render's
-health checks. Ordinary requests never call the live fixture provider.
+## Run locally
 
-## Local setup
+From the repository root in PowerShell:
 
-```bash
+```powershell
 python -m venv .venv
-.venv/Scripts/activate
-pip install -r requirements.txt
-copy .env.example .env
-uvicorn tennis_ai.api:app --app-dir src --reload
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements-dev.txt
+python -m pytest
+python -m uvicorn tennis_ai.api:app --app-dir src --reload
 ```
 
-Set `LIVE_TENNIS_API_KEY` in `.env` for live upcoming fixtures. Set
-`UMTENNIS_API_TOKEN` only if direct access to the data endpoints is needed.
-Neither secret is committed.
+Check [local service health](http://127.0.0.1:8000/api/health). For a local demo with no scheduled matches, set `$env:USE_MOCK_FIXTURES = "1"` before starting the server. Keep demo fixtures out of production.
 
-## Tests
+## API access
 
-```bash
-pip install -r requirements-dev.txt
-pytest
-```
+| GET route | Access | Response |
+| --- | --- | --- |
+| `/api/health` | Public | Service and cache readiness |
+| `/api/matches` | Private | Cached upcoming fixtures |
+| `/api/matches/{match_id}/prediction` | Private | Match probabilities and pre-match statistics |
+| `/api/previous-matches` | Private | Archived predictions and results; optional `limit` from 1 to 250 |
 
-## Repository structure
-
-```text
-src/tennis_ai/    feature state, live-data integration, inference, API
-notebooks/        audit, feature engineering, model selection, inference
-models/           fitted production pipelines and Elo state
-reports/          evaluation metrics
-scripts/          cache and deployment utilities
-tests/            provider and result-tracking tests
-```
+The [FastAPI routes](src/tennis_ai/api.py) read `UMTENNIS_API_TOKEN` from the server environment. Without it, private routes return 404. When configured, they require `Authorization: Bearer <token>` and return 401 for invalid credentials. Provider refreshes use a separate `LIVE_TENNIS_API_KEY`. Never embed either secret in client code. See [.env.example](.env.example) for configuration names.
 
 ## Data attribution and licensing
 
